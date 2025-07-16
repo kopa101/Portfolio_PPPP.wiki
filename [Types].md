@@ -1,5 +1,3 @@
-# Types Reference (TurningInPlace, CombatState, Team, Announcement)
-
 ## 1. TurningInPlace
 
 | Name | DisplayName | Description |
