@@ -30,3 +30,37 @@
 | `UCombatComponent` | `ThrowGrenade()` | 수류탄 투척 준비. 애니메이션 실행 및 HUD 동기화 | - | `void` | **Server (Reliable)** | `Grenades`가 0 이상, `ECS_Unoccupied` 상태여야 호출 가능. `ServerThrowGrenade()`와 동기화 |
 | `UCombatComponent` | `TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)` | 매 프레임 HUD 및 크로스헤어 업데이트 | `DeltaTime`, `TickType`, `ThisTickFunction` | `void` | Local | `TraceUnderCrosshairs()` → `HUDPackage` 값 변경 후 `BlasterHUD` 업데이트 |
 
+# LagCompensationComponent API 명세서
+
+| Class | Function | Description | Input | Output | Network | Notes |
+|-------|----------|-------------|-------|--------|---------|-------|
+| `ULagCompensationComponent` | `ServerScoreRequest(ABlasterCharacter* HitCharacter, const FVector_NetQuantize& TraceStart, const FVector_NetQuantize& HitLocation, float HitTime)` | 히트스캔 SSR 기반 서버 점수 요청. 서버에서 타격 판정 및 데미지 적용 | `HitCharacter` – 대상 캐릭터<br>`TraceStart` – 트레이스 시작 위치<br>`HitLocation` – 명중 지점<br>`HitTime` – 발사 당시 서버 시간 | `void` | **Server (Reliable)** | `ServerSideRewind()` 호출 후 `ConfirmHit()`으로 판정. 헤드샷 여부에 따라 `ApplyDamage()`의 데미지가 달라짐 |
+| `ULagCompensationComponent` | `ProjectileServerScoreRequest(ABlasterCharacter* HitCharacter, const FVector_NetQuantize& TraceStart, const FVector_NetQuantize100& InitialVelocity, float HitTime)` | 투사체 SSR 기반 서버 점수 요청 | `HitCharacter`, `TraceStart`, `InitialVelocity` – 초기 속도<br>`HitTime` | `void` | **Server (Reliable)** | `ProjectileServerSideRewind()` → `ProjectileConfirmHit()` 실행. `PredictProjectilePath()`로 궤적 추적 |
+| `ULagCompensationComponent` | `ShotgunServerScoreRequest(const TArray<ABlasterCharacter*>& HitCharacters, const FVector_NetQuantize& TraceStart, const TArray<FVector_NetQuantize>& HitLocations, float HitTime)` | 샷건 SSR 기반 서버 점수 요청. 헤드샷/바디샷 개별 판정 | `HitCharacters` – 대상 배열<br>`TraceStart`, `HitLocations` – 산탄 명중 지점 배열<br>`HitTime` | `void` | **Server (Reliable)** | `ShotgunServerSideRewind()` → `ShotgunConfirmHit()` 실행 후 HeadShots/BodyShots 별로 `ApplyDamage()` 분리 |
+| `ULagCompensationComponent` | `ServerSideRewind(ABlasterCharacter* HitCharacter, const FVector_NetQuantize& TraceStart, const FVector_NetQuantize& HitLocation, float HitTime)` | SSR 판정용 프레임 데이터 재현. 히트스캔 전용 | `HitCharacter`, `TraceStart`, `HitLocation`, `HitTime` | `FServerSideRewindResult` (bHitConfirmed, bHeadShot) | Local | 내부적으로 `GetFrameToCheck()`로 과거 프레임 획득 → `ConfirmHit()` 호출 |
+| `ULagCompensationComponent` | `ProjectileServerSideRewind(ABlasterCharacter* HitCharacter, const FVector_NetQuantize& TraceStart, const FVector_NetQuantize100& InitialVelocity, float HitTime)` | SSR 판정용 프레임 데이터 재현. 투사체 전용 | 동일 | `FServerSideRewindResult` | Local | `ProjectileConfirmHit()`에서 `PredictProjectilePath()` 활용 |
+| `ULagCompensationComponent` | `ShotgunServerSideRewind(const TArray<ABlasterCharacter*>& HitCharacters, const FVector_NetQuantize& TraceStart, const TArray<FVector_NetQuantize>& HitLocations, float HitTime)` | SSR 판정용 프레임 데이터 재현. 샷건 전용 | 동일 | `FShotgunServerSideRewindResult` (HeadShots, BodyShots) | Local | `ShotgunConfirmHit()`에서 Head/Body 분리 판정 |
+| `ULagCompensationComponent` | `TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)` | SSR용 프레임 히스토리 저장 | `DeltaTime`, `TickType`, `ThisTickFunction` | `void` | Local | `SaveFramePackage()`를 주기적으로 호출. `MaxRecordTime` 초 동안 히스토리 유지 |
+| `ULagCompensationComponent` | `ShowFramePackage(const FFramePackage& Package, const FColor& Color)` | 특정 프레임의 히트박스를 디버그 표시 | `Package`, `Color` | `void` | Local | `DrawDebugBox()`로 히트박스 시각화. 디버깅 전용 |
+
+---
+
+## ✅ **주요 Notes 정리**
+
+### **1. SSR 핵심 동작 흐름**  
+- Client → Server RPC (`ServerScoreRequest` 등) → 과거 프레임 조회 (`GetFrameToCheck`) → `ConfirmHit` 계열 함수로 판정 → `ApplyDamage`
+
+### **2. 판정 정확도를 위한 처리**
+- `InterpBetweenFrames()`로 **Older/Younger 프레임 사이 보간**  
+- HeadBox는 항상 **우선 판정 후** BodyShot 판정  
+- `PredictProjectilePath()`로 투사체 궤적 예측
+
+### **3. 예외 처리**
+- `HitCharacter == nullptr`이거나, `FrameHistory`가 부족하면 SSR 수행하지 않고 실패 반환  
+- 오래된 히스토리(`OldestHistoryTime > HitTime`)는 **Too Laggy → SSR 불가**
+
+### **4. 협업 시 주의사항**
+- **MaxRecordTime**(4초 기본) 변경 시 서버-클라이언트 모두 동기화 필요  
+- SSR 로직은 **서버 전용**으로 설계. 클라이언트에서 호출하면 안 됨.
+
+
