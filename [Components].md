@@ -43,24 +43,4 @@
 | `ULagCompensationComponent` | `TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)` | SSR용 프레임 히스토리 저장 | `DeltaTime`, `TickType`, `ThisTickFunction` | `void` | Local | `SaveFramePackage()`를 주기적으로 호출. `MaxRecordTime` 초 동안 히스토리 유지 |
 | `ULagCompensationComponent` | `ShowFramePackage(const FFramePackage& Package, const FColor& Color)` | 특정 프레임의 히트박스를 디버그 표시 | `Package`, `Color` | `void` | Local | `DrawDebugBox()`로 히트박스 시각화. 디버깅 전용 |
 
----
-
-## ✅ **주요 Notes 정리**
-
-### **1. SSR 핵심 동작 흐름**  
-- Client → Server RPC (`ServerScoreRequest` 등) → 과거 프레임 조회 (`GetFrameToCheck`) → `ConfirmHit` 계열 함수로 판정 → `ApplyDamage`
-
-### **2. 판정 정확도를 위한 처리**
-- `InterpBetweenFrames()`로 **Older/Younger 프레임 사이 보간**  
-- HeadBox는 항상 **우선 판정 후** BodyShot 판정  
-- `PredictProjectilePath()`로 투사체 궤적 예측
-
-### **3. 예외 처리**
-- `HitCharacter == nullptr`이거나, `FrameHistory`가 부족하면 SSR 수행하지 않고 실패 반환  
-- 오래된 히스토리(`OldestHistoryTime > HitTime`)는 **Too Laggy → SSR 불가**
-
-### **4. 협업 시 주의사항**
-- **MaxRecordTime**(4초 기본) 변경 시 서버-클라이언트 모두 동기화 필요  
-- SSR 로직은 **서버 전용**으로 설계. 클라이언트에서 호출하면 안 됨.
-
 
