@@ -48,16 +48,3 @@
 | `RedTeamWins` | "Red team wins!" |
 | `BlueTeamWins` | "Blue team wins!" |
 
----
-
-## ✅ **특징 및 사용 시 주의사항**
-
-1. **TurningInPlace & CombatState**  
-   - 주로 캐릭터 애니메이션 상태 전환(`AnimInstance`) 및 전투 상태 로직(`CombatComponent`)에서 사용됩니다.  
-   - `MAX` 값은 **엔진 내부용**이며 실제 로직에서 사용하지 않습니다.
-
-2. **Team**  
-   - `GameMode`, `GameState`에서 점수 동기화 시 팀 구분용으로 사용됩니다.
-
-3. **Announcement**  
-   - `HUD` 및 `BlasterPlayerController`에서 매치 시작/종료 안내문 출력용으로 사용됩니다.
